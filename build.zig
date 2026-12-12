@@ -59,6 +59,11 @@ pub fn build(b: *std.Build) void {
     const install_desktop = b.addInstallFile(b.path("packaging/nalume-settings.desktop"), "share/applications/nalume-settings.desktop");
     b.getInstallStep().dependOn(&install_desktop.step);
 
+    const run_cmd = b.addRunArtifact(exe);
+    run_cmd.step.dependOn(b.getInstallStep());
+    run_cmd.addPassthruArgs();
+    b.step("run", "Run nalume-settings").dependOn(&run_cmd.step);
+
     const test_ui_dep = b.dependency("nalume_ui", .{ .target = target, .optimize = optimize, .backend = .testing, .@"native-types" = true });
     const test_ui_mod = test_ui_dep.module("nalume_ui");
     const test_mod = b.createModule(.{
