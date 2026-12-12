@@ -77,8 +77,51 @@ fn rgb(color: u24) dvui.Color {
 
 pub const Action = enum { none, reset, apply, recover };
 
+pub const PluginPage = struct {
+    id: []const u8,
+    label: []const u8,
+    icon: []const u8,
+    user_data: ?*anyopaque = null,
+    render_inline: ?*const fn (user_data: ?*anyopaque, dvui_window: ?*anyopaque) callconv(.c) bool = null,
+};
+
+pub const DrawResult = struct {
+    action: Action = .none,
+    selected_plugin_index: ?usize = null,
+    selected_appearance: bool = false,
+};
+
+fn pageIcon(icon_name: []const u8) []const u8 {
+    if (std.mem.eql(u8, icon_name, "image") or std.mem.eql(u8, icon_name, "wallpaper")) return dvui.entypo.image;
+    if (std.mem.eql(u8, icon_name, "desktop")) return dvui.entypo.tv;
+    if (std.mem.eql(u8, icon_name, "bell")) return dvui.entypo.bell;
+    if (std.mem.eql(u8, icon_name, "network")) return dvui.entypo.network;
+    if (std.mem.eql(u8, icon_name, "sound") or std.mem.eql(u8, icon_name, "audio")) return dvui.entypo.sound;
+    return dvui.entypo.cog;
+}
+
 pub fn draw(catalog: *const store.Catalog, editor: *Editor, notice: ?[]const u8) Action {
+    return drawWithPages(catalog, editor, notice, &.{}, "appearance").action;
+}
+
+pub fn drawWithPages(
+    catalog: *const store.Catalog,
+    editor: *Editor,
+    notice: ?[]const u8,
+    plugin_pages: []const PluginPage,
+    active_page_id: []const u8,
+) DrawResult {
+    var result: DrawResult = .{};
     const space = ui.design.Space;
+    var active_plugin: ?PluginPage = null;
+    for (plugin_pages) |p| {
+        if (std.mem.eql(u8, p.id, active_page_id)) {
+            active_plugin = p;
+            break;
+        }
+    }
+    const showing_appearance = active_plugin == null;
+
     var page = dvui.box(@src(), .{ .dir = .horizontal, .num_packed_expanded = 1 }, .{ .expand = .both, .padding = .all(space.card), .background = true, .color_fill = .{ .color = theme.colors.background } });
     defer page.deinit();
     {
@@ -86,18 +129,35 @@ pub fn draw(catalog: *const store.Catalog, editor: *Editor, notice: ?[]const u8)
         const inner_width = sidebar_width - 2 * space.medium;
         var navigation = dvui.box(@src(), .{ .dir = .vertical }, .{ .expand = .vertical, .min_size_content = .{ .w = inner_width }, .max_size_content = .width(inner_width), .padding = .all(space.medium), .margin = .{ .w = space.card }, .background = true, .color_fill = .{ .color = theme.colors.sidebar }, .corners = .all(theme.radii.surface), .role = .tab_list, .label = .{ .text = "设置分类" } });
         defer navigation.deinit();
-        _ = widgets.tab(@src(), "外观", true, .{ .icon = dvui.entypo.cog, .align_x = 0 }, .{ .min_size_content = .{ .h = 40 }, .tag = "appearance-tab" });
+        if (widgets.tab(@src(), "外观", showing_appearance, .{ .icon = dvui.entypo.cog, .align_x = 0 }, .{ .min_size_content = .{ .h = 40 }, .tag = "appearance-tab" })) {
+            result.selected_appearance = true;
+        }
+        for (plugin_pages, 0..) |p, i| {
+            const is_selected = active_plugin != null and std.mem.eql(u8, active_plugin.?.id, p.id);
+            if (widgets.tab(@src(), p.label, is_selected, .{ .icon = pageIcon(p.icon), .align_x = 0 }, .{ .id_extra = i + 1, .min_size_content = .{ .h = 40 }, .margin = .{ .y = space.tiny } })) {
+                result.selected_plugin_index = i;
+            }
+        }
     }
     var pane = dvui.box(@src(), .{ .dir = .vertical, .num_packed_expanded = 1 }, .{ .expand = .both, .padding = .{}, .margin = .{} });
     defer pane.deinit();
+    if (active_plugin) |p| {
+        if (p.render_inline) |render_fn| {
+            _ = render_fn(p.user_data, dvui.currentWindow());
+        } else {
+            widgets.pageTitle(@src(), p.label, .{ .expand = .horizontal, .margin = .{ .h = space.medium } });
+            widgets.caption(@src(), "该插件未提供内嵌设置界面。", .{ .expand = .horizontal });
+        }
+        return result;
+    }
     widgets.pageTitle(@src(), "外观", .{ .expand = .horizontal, .margin = .{ .h = space.medium }, .tag = "外观" });
     // Pack the footer against the bottom first. The scroll viewport gets only
     // the space remaining between the heading and the measured buttons.
-    const action = footer(catalog, editor);
+    result.action = footer(catalog, editor);
     var scroll = dvui.scrollArea(@src(), .{ .horizontal = .none, .vertical = .auto, .vertical_bar = .auto_overlay }, .{ .expand = .both, .padding = .{}, .border = .{}, .background = false, .tag = "appearance-scroll" });
     defer scroll.deinit();
     appearanceCards(catalog, editor, notice);
-    return action;
+    return result;
 }
 
 fn footer(catalog: *const store.Catalog, editor: *const Editor) Action {

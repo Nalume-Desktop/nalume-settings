@@ -7,6 +7,7 @@
         .dvui = .{ .path = "../dvui" },
         .views = .{ .path = "../views" },
         .nalume_ui = .{ .path = "../nalume-ui" },
+        .nalume_host = .{ .path = "../nalume-host" },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "packaging" },
 }
