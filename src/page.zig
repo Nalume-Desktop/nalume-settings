@@ -205,6 +205,9 @@ fn appearanceCards(catalog: *const store.Catalog, editor: *Editor, notice: ?[]co
             }
         }
         const wallpaper_mode = has_wallpaper and editor.source == .wallpaper;
+        if (!has_wallpaper and editor.source == .wallpaper) {
+            widgets.caption(@src(), "当前配置为跟随壁纸动态配色（未加载壁纸插件）；切换主题方案可改为预设主题。", .{ .expand = .horizontal, .margin = .{ .h = space.small } });
+        }
         const preset_palette = catalog.entries[editor.selected].appearance.palette;
         if (wallpaper_mode) {
             if (widgets.switchRow(@src(), "深色模式", editor.dynamic.dark, true, .{ .margin = .{ .h = space.small }, .tag = "dynamic-dark-switch" })) |dark| {
