@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nalume Settings
+Name[zh_CN]=Nalume 设置
+Comment=Customize the appearance of Nalume applications
+Comment[zh_CN]=调整 Nalume 应用的主题、颜色和外观
+Exec=nalume-settings
+Icon=preferences-desktop-theme
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupWMClass=nalume-settings

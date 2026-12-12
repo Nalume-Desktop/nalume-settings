@@ -1,0 +1,12 @@
+.{
+    .name = .nalume_settings,
+    .version = "0.1.0",
+    .fingerprint = 0xc0ee406f88f70fb9,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .dvui = .{ .path = "../dvui" },
+        .views = .{ .path = "../views" },
+        .nalume_ui = .{ .path = "../nalume-ui" },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "packaging" },
+}
