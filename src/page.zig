@@ -114,10 +114,13 @@ pub fn drawWithPages(
     var result: DrawResult = .{};
     const space = ui.design.Space;
     var active_plugin: ?PluginPage = null;
+    var has_wallpaper = false;
     for (plugin_pages) |p| {
+        if (std.mem.eql(u8, p.id, "wallpaper")) {
+            has_wallpaper = true;
+        }
         if (std.mem.eql(u8, p.id, active_page_id)) {
             active_plugin = p;
-            break;
         }
     }
     const showing_appearance = active_plugin == null;
@@ -129,12 +132,14 @@ pub fn drawWithPages(
         const inner_width = sidebar_width - 2 * space.medium;
         var navigation = dvui.box(@src(), .{ .dir = .vertical }, .{ .expand = .vertical, .min_size_content = .{ .w = inner_width }, .max_size_content = .width(inner_width), .padding = .all(space.medium), .margin = .{ .w = space.card }, .background = true, .color_fill = .{ .color = theme.colors.sidebar }, .corners = .all(theme.radii.surface), .role = .tab_list, .label = .{ .text = "设置分类" } });
         defer navigation.deinit();
-        if (widgets.tab(@src(), "外观", showing_appearance, .{ .icon = dvui.entypo.cog, .align_x = 0 }, .{ .min_size_content = .{ .h = 40 }, .tag = "appearance-tab" })) {
+        var focus = dvui.focusGroup(@src(), .{ .nav_key_dir = .vertical, .wrap = true }, .{ .role = .none });
+        defer focus.deinit();
+        if (widgets.tab(@src(), "外观", showing_appearance, .{ .icon = dvui.entypo.cog, .align_x = 0, .inactive_fill = theme.colors.sidebar }, .{ .min_size_content = .{ .h = 40 }, .padding = .{ .x = 12, .w = 12 }, .margin = .{ .h = 6 }, .tag = "appearance-tab" })) {
             result.selected_appearance = true;
         }
         for (plugin_pages, 0..) |p, i| {
             const is_selected = active_plugin != null and std.mem.eql(u8, active_plugin.?.id, p.id);
-            if (widgets.tab(@src(), p.label, is_selected, .{ .icon = pageIcon(p.icon), .align_x = 0 }, .{ .id_extra = i + 1, .min_size_content = .{ .h = 40 }, .margin = .{ .y = space.tiny } })) {
+            if (widgets.tab(@src(), p.label, is_selected, .{ .icon = pageIcon(p.icon), .align_x = 0, .inactive_fill = theme.colors.sidebar }, .{ .id_extra = i + 1, .min_size_content = .{ .h = 40 }, .padding = .{ .x = 12, .w = 12 }, .margin = .{ .h = 6 } })) {
                 result.selected_plugin_index = i;
             }
         }
@@ -156,7 +161,7 @@ pub fn drawWithPages(
     result.action = footer(catalog, editor);
     var scroll = dvui.scrollArea(@src(), .{ .horizontal = .none, .vertical = .auto, .vertical_bar = .auto_overlay }, .{ .expand = .both, .padding = .{}, .border = .{}, .background = false, .tag = "appearance-scroll" });
     defer scroll.deinit();
-    appearanceCards(catalog, editor, notice);
+    appearanceCards(catalog, editor, notice, has_wallpaper);
     return result;
 }
 
@@ -179,7 +184,7 @@ fn footer(catalog: *const store.Catalog, editor: *const Editor) Action {
     return .none;
 }
 
-fn appearanceCards(catalog: *const store.Catalog, editor: *Editor, notice: ?[]const u8) void {
+fn appearanceCards(catalog: *const store.Catalog, editor: *Editor, notice: ?[]const u8, has_wallpaper: bool) void {
     const space = ui.design.Space;
     const two_column_min_width: f32 = 400;
     if (notice) |message| widgets.caption(@src(), message, .{ .expand = .horizontal, .margin = .{ .h = space.small } });
@@ -187,32 +192,38 @@ fn appearanceCards(catalog: *const store.Catalog, editor: *Editor, notice: ?[]co
         var card = ui.settings.card(@src(), .{ .expand = .horizontal, .margin = .{ .h = space.medium } });
         defer card.deinit();
         widgets.sectionTitle(@src(), "主题与配色", .{ .margin = .{ .h = space.small } });
-        if (widgets.switchRow(@src(), "跟随壁纸动态配色", editor.source == .wallpaper, true, .{ .margin = .{ .h = space.small }, .tag = "follow-wallpaper-switch" })) |follow| {
-            editor.source = if (follow) .wallpaper else .preset;
-            if (!editor.custom_accent) {
-                const default_accent = if (follow)
-                    catalog.wallpaper_seed orelse ui.dynamic_theme.default_seed
-                else
-                    colorHex(catalog.entries[editor.selected].appearance.palette.accent);
-                editor.setColor(default_accent);
+        if (has_wallpaper) {
+            if (widgets.switchRow(@src(), "跟随壁纸动态配色", editor.source == .wallpaper, true, .{ .margin = .{ .h = space.small }, .tag = "follow-wallpaper-switch" })) |follow| {
+                editor.source = if (follow) .wallpaper else .preset;
+                if (!editor.custom_accent) {
+                    const default_accent = if (follow)
+                        catalog.wallpaper_seed orelse ui.dynamic_theme.default_seed
+                    else
+                        colorHex(catalog.entries[editor.selected].appearance.palette.accent);
+                    editor.setColor(default_accent);
+                }
             }
         }
+        const wallpaper_mode = has_wallpaper and editor.source == .wallpaper;
         const preset_palette = catalog.entries[editor.selected].appearance.palette;
-        if (editor.source == .wallpaper) {
+        if (wallpaper_mode) {
             if (widgets.switchRow(@src(), "深色模式", editor.dynamic.dark, true, .{ .margin = .{ .h = space.small }, .tag = "dynamic-dark-switch" })) |dark| {
                 editor.dynamic.dark = dark;
             }
             _ = widgets.select(@src(), ui.dynamic_theme.variant_names, &editor.variant_index, .{ .expand = .horizontal, .label = .{ .text = "动态风格" }, .tag = "dynamic-variant-select" });
         } else {
-            if (widgets.select(@src(), catalog.names, &editor.selected, .{ .expand = .horizontal, .label = .{ .text = "主题方案" } }) and !editor.custom_accent) {
-                editor.setColor(colorHex(catalog.entries[editor.selected].appearance.palette.accent));
+            if (widgets.select(@src(), catalog.names, &editor.selected, .{ .expand = .horizontal, .label = .{ .text = "主题方案" } })) {
+                editor.source = .preset;
+                if (!editor.custom_accent) {
+                    editor.setColor(colorHex(catalog.entries[editor.selected].appearance.palette.accent));
+                }
             }
         }
-        const default_color = if (editor.source == .wallpaper)
+        const default_color = if (wallpaper_mode)
             catalog.wallpaper_seed orelse ui.dynamic_theme.default_seed
         else
             colorHex(preset_palette.accent);
-        const accent_label = if (editor.source == .wallpaper) "自定义种子色" else "自定义强调色";
+        const accent_label = if (wallpaper_mode) "自定义种子色" else "自定义强调色";
         if (widgets.switchRow(@src(), accent_label, editor.custom_accent, true, .{ .margin = .{ .y = space.small } })) |enabled| {
             editor.custom_accent = enabled;
             if (enabled) editor.setColor(default_color);
@@ -228,7 +239,7 @@ fn appearanceCards(catalog: *const store.Catalog, editor: *Editor, notice: ?[]co
             }
         }
         const active_color = if (editor.custom_accent) parseColor(std.mem.sliceTo(&editor.color_input, 0)) catch default_color else default_color;
-        const preview_palette = if (editor.source == .wallpaper)
+        const preview_palette = if (wallpaper_mode)
             ui.dynamic_theme.appearanceFromSeed(
                 active_color,
                 ui.dynamic_theme.Variant.fromIndex(editor.variant_index),
@@ -237,7 +248,7 @@ fn appearanceCards(catalog: *const store.Catalog, editor: *Editor, notice: ?[]co
             ).palette
         else
             preset_palette;
-        preview(preview_palette, if (editor.source == .wallpaper) colorHex(preview_palette.accent) else active_color);
+        preview(preview_palette, if (wallpaper_mode) colorHex(preview_palette.accent) else active_color);
     }
     {
         const wide = dvui.parentGet().data().contentRect().w >= two_column_min_width;
@@ -433,4 +444,37 @@ test "Chinese appearance controls keep the draft isolated until apply" {
     try dvui.testing.click(.left);
     try dvui.testing.settle(Harness.frame);
     try std.testing.expectEqual(Action.recover, Harness.action);
+}
+
+test "wallpaper color sync control is shown only when wallpaper plugin page is registered" {
+    const Harness = struct {
+        var catalog: store.Catalog = undefined;
+        var editor: Editor = undefined;
+        var pages: []const PluginPage = &.{};
+
+        fn frame() !dvui.App.Result {
+            theme.setAppearance(catalog.appearance());
+            theme.install(.{}, false);
+            _ = drawWithPages(&catalog, &editor, null, pages, "appearance");
+            return .ok;
+        }
+    };
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try store.initialize(std.testing.io, tmp.dir);
+    Harness.catalog = try store.load(std.testing.allocator, std.testing.io, tmp.dir);
+    defer Harness.catalog.deinit();
+    Harness.editor = Editor.init(&Harness.catalog);
+
+    var window = try dvui.testing.init(.{ .window_size = .{ .w = 800, .h = 720 } });
+    defer window.deinit();
+
+    Harness.pages = &.{};
+    try dvui.testing.settle(Harness.frame);
+    try std.testing.expect(dvui.tagGet("follow-wallpaper-switch") == null);
+
+    const wp_pages = [_]PluginPage{.{ .id = "wallpaper", .label = "壁纸", .icon = "image" }};
+    Harness.pages = &wp_pages;
+    try dvui.testing.settle(Harness.frame);
+    try std.testing.expect(dvui.tagGet("follow-wallpaper-switch") != null);
 }
