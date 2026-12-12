@@ -74,7 +74,7 @@ pub fn main(init: std.process.Init) !void {
     const page_arg = page_override orelse "";
     _ = try host_sdk.launcher.runDualMode(.{
         .socket_path = socket_path,
-        .plugin_so_path = plugin_override orelse "libnalume_settings.so",
+        .plugin = plugin_override orelse "settings",
         .args = page_arg,
         .force_standalone = force_standalone,
     }, StandaloneCtx{ .init = init, .page_id = page_arg }, runStandalone);
